@@ -15,9 +15,11 @@ import {
   BrowserWindow,
   Tray,
   Menu,
-  nativeImage
+  nativeImage,
+  screen
 } from 'electron';
-import path from 'path'; import { autoUpdater } from 'electron-updater';
+import path from 'path';
+import { autoUpdater } from 'electron-updater';
 import log from 'electron-log';
 import MenuBuilder from './menu';
 
