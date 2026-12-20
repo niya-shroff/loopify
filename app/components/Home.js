@@ -1,394 +1,336 @@
-// @flow
+
 import React, { Component } from 'react';
-import Modal from 'react-modal';
+import { execFile } from 'child_process';
 
 import styles from './Home.css';
-import dummyData from '../utils/dummyData';
-import logo from '../logo.svg';
 
-const { exec } = require('child_process');
-const Store = require('electron-store');
-const shortid = require('shortid');
+const READ_SPOTIFY = `
+tell application "Spotify"
+  set trackName to name of current track
+  set artistName to artist of current track
+  set trackDuration to duration of current track
+  set currentPosition to player position
+  set playbackState to player state as string
 
-const store = new Store({ name: 'spotify-looper' });
+  return trackName & "|||" & artistName & "|||" & (trackDuration as string) & "|||" & (currentPosition as string) & "|||" & playbackState
+end tell
+`;
 
-type Props = {};
-
-const prefixCmd = `osascript -e 'tell application "Spotify"`;
-const cmd = {
-  play: `${prefixCmd} to play track "<TRACK_ID>"'`,
-  setStartPos: `${prefixCmd} to set player position to <POS>'`,
-  getTrackName: `${prefixCmd} to get name of current track'`,
-  getArtistName: `${prefixCmd} to get artist of current track'`
-};
-
-const customStyles = {
-  overlay: {
-    backgroundColor: '#121212'
-  },
-  content: {
-    width: '80%',
-    top: '40%',
-    left: '50%',
-    right: 'auto',
-    bottom: 'auto',
-    marginRight: '-20%',
-    transform: 'translate(-50%, -50%)',
-    backgroundColor: '#121212',
-    border: '0px'
-  },
-  title: {
-    color: 'white'
-  }
-};
-
-Modal.setAppElement('#root');
-
-export default class Home extends Component<Props> {
-  props: Props;
-
-  constructor() {
-    super();
-
-    let songs = store.get('songs');
-    console.log(songs);
-    if (!songs) {
-      songs = dummyData;
+const readSpotify = callback => {
+  execFile('osascript', ['-e', READ_SPOTIFY], (error, stdout) => {
+    if (error) {
+      callback(error);
+      return;
     }
 
+    const parts = stdout.trim().split('|||');
+
+    if (parts.length !== 5) {
+      callback(new Error('Could not read Spotify playback information'));
+      return;
+    }
+
+    callback(null, {
+      name: parts[0],
+      artist: parts[1],
+      duration: Number(parts[2]) / 1000,
+      position: Number(parts[3]),
+      playbackState: parts[4]
+    });
+  });
+};
+
+const seekSpotify = (position, callback) => {
+  const script = `
+    tell application "Spotify"
+      set player position to ${Number(position)}
+    end tell
+  `;
+
+  execFile('osascript', ['-e', script], callback);
+};
+
+const formatTime = seconds => {
+  if (!Number.isFinite(seconds)) return '00:00.0';
+
+  const minutes = Math.floor(seconds / 60);
+  const remaining = seconds % 60;
+
+  return `${String(minutes).padStart(2, '0')}:${remaining
+    .toFixed(1)
+    .padStart(4, '0')}`;
+};
+
+export default class Home extends Component {
+  constructor(props) {
+    super(props);
+
     this.state = {
-      songs,
-      modalIsOpen: false,
-      formEndPos: 10,
-      formStartPos: 5,
-      formTag: 'testadd',
-      formTrackId: 'spotify:track:3A5o0lL7xAvKd1loW3uIID',
-      formArtist: '_',
-      formName: '_'
+      connected: false,
+      trackName: 'Waiting for Spotify...',
+      artist: '',
+      duration: 0,
+      position: 0,
+      playbackState: 'stopped',
+      start: null,
+      end: null,
+      loopEnabled: false,
+      error: ''
     };
 
-    this.openModalForAdd = this.openModalForAdd.bind(this);
-    this.closeModal = this.closeModal.bind(this);
+    this.polling = false;
+    this.seeking = false;
+    this.loopTimer = null;
 
-    this.addLoop = this.addLoop.bind(this);
-    this.saveLoop = this.saveLoop.bind(this);
-    this.deleteLoop = this.deleteLoop.bind(this);
-
-    this.handleInputChange = this.handleInputChange.bind(this);
+    this.pollSpotify = this.pollSpotify.bind(this);
+    this.setStart = this.setStart.bind(this);
+    this.setEnd = this.setEnd.bind(this);
+    this.toggleLoop = this.toggleLoop.bind(this);
+    this.clearLoop = this.clearLoop.bind(this);
   }
 
-  openModalForAdd() {
-    this.setState({
-      isEditing: false,
-      modalIsOpen: true,
-      formTrackId: '',
-      formStartPos: 0,
-      formEndPos: 0,
-      formTag: ''
-    });
+  componentDidMount() {
+    this.pollSpotify();
+
+    this.loopTimer = setInterval(this.pollSpotify, 400);
   }
 
-  closeModal() {
-    this.setState({ modalIsOpen: false });
+  componentWillUnmount() {
+    if (this.loopTimer) {
+      clearInterval(this.loopTimer);
+    }
   }
 
-  getTrackFromModalForm() {
-    const {
-      formTrackId,
-      formStartPos,
-      formEndPos,
-      formTag,
-      formArtist,
-      formName
-    } = this.state;
+  pollSpotify() {
+    if (this.polling || this.seeking) return;
 
-    return {
-      trackId: formTrackId,
-      start: formStartPos,
-      end: formEndPos,
-      tag: formTag,
-      artist: formArtist,
-      name: formName
-    };
-  }
+    this.polling = true;
 
-  addLoop() {
-    const song = this.getTrackFromModalForm();
-    song.artist = '_';
-    song.name = '_';
+    readSpotify((error, track) => {
+      this.polling = false;
 
-    let { songs } = this.state;
-    songs = [...songs, song];
-
-    store.set('songs', songs);
-
-    this.setState({
-      modalIsOpen: false,
-      songs
-    });
-  }
-
-  deleteLoop() {
-    const { editingSong } = this.state;
-    let { songs } = this.state;
-    songs = songs.slice();
-
-    songs.splice(editingSong.idx, 1);
-
-    store.set('songs', songs);
-    this.setState({ songs, modalIsOpen: false });
-  }
-
-  saveLoop() {
-    const { editingSong } = this.state;
-
-    let { songs } = this.state;
-    songs = songs.slice();
-    songs[editingSong.idx] = this.getTrackFromModalForm();
-
-    store.set('songs', songs);
-    this.setState({ songs, modalIsOpen: false });
-  }
-
-  handleInputChange(event) {
-    const { target } = event;
-    const value = target.type === 'checkbox' ? target.checked : target.value;
-    const { name } = target;
-
-    this.setState({
-      [name]: value
-    });
-  }
-
-  playSong(song) {
-    const playCmd = cmd.play.replace(/<TRACK_ID>/, song.trackId);
-    exec(playCmd, error => {
       if (error) {
-        console.error(`exec error: ${error}`);
+        this.setState({
+          connected: false,
+          error: 'Cannot communicate with Spotify. Check macOS Automation permissions.'
+        });
         return;
       }
 
-      const setPos = cmd.setStartPos.replace(/<POS>/, song.start);
-      exec(setPos, () => {
-        if (song.name === '_' && song.artist === '_') {
-          exec(cmd.getArtistName, (e1, stdout1) => {
-            exec(cmd.getTrackName, (e2, stdout2) => {
-              const artistName = stdout1.trim();
-              const trackName = stdout2.trim();
+      const trackKey = `${track.name}|||${track.artist}`;
+      const previousKey = this.trackKey;
 
-              console.log(artistName, trackName);
+      if (previousKey && previousKey !== trackKey) {
+        this.trackKey = trackKey;
 
-              let { songs } = this.state;
-              songs = songs.slice();
-              songs[song.idx].name = trackName;
-              songs[song.idx].artist = artistName;
+        this.setState({
+          ...track,
+          connected: true,
+          start: null,
+          end: null,
+          loopEnabled: false,
+          error: ''
+        });
 
-              store.set('songs', songs);
-              this.setState({ songs });
-            });
-          });
-        }
+        return;
+      }
+
+      this.trackKey = trackKey;
+
+      this.setState({
+        ...track,
+        connected: true,
+        error: ''
+      }, () => {
+        this.checkLoop();
       });
     });
   }
 
-  editSong(song) {
-    this.setState({
-      modalIsOpen: true,
-      isEditing: true,
-      formEndPos: song.end,
-      formStartPos: song.start,
-      formTrackId: song.trackId,
-      formTag: song.tag,
-      formArtist: song.artist,
-      formName: song.name,
-      editingSong: song
-    });
-  }
+  checkLoop() {
+    const { loopEnabled, start, end, position, playbackState } = this.state;
 
-  handleClick(song, event) {
-    console.log(event);
-    if (event.shiftKey) {
-      this.editSong(song);
+    if (
+      !loopEnabled ||
+      start === null ||
+      end === null ||
+      playbackState !== 'playing' ||
+      position < end - 0.2 ||
+      this.seeking
+    ) {
       return;
     }
 
-    if (this.looper) {
-      console.log('clear loop');
-      console.log(this.looper);
-      clearInterval(this.looper);
+    this.seeking = true;
+
+    seekSpotify(start, error => {
+      this.seeking = false;
+
+      if (error) {
+        this.setState({
+          loopEnabled: false,
+          error: 'Could not seek Spotify playback.'
+        });
+      }
+    });
+  }
+
+  setStart() {
+    this.setState({
+      start: this.state.position,
+      end: null,
+      loopEnabled: false,
+      error: ''
+    });
+  }
+
+  setEnd() {
+    const { position, start } = this.state;
+
+    if (start === null) {
+      this.setState({ error: 'Set point A first.' });
+      return;
     }
 
-    const interval = (song.end - song.start) * 1000;
-    this.playSong(song);
-    this.looper = setInterval(() => {
-      this.playSong(song);
-    }, interval);
+    if (position <= start) {
+      this.setState({ error: 'Point B must be after point A.' });
+      return;
+    }
+
+    this.setState({
+      end: position,
+      loopEnabled: false,
+      error: ''
+    });
+  }
+
+  toggleLoop() {
+    const { start, end } = this.state;
+
+    if (start === null || end === null || end <= start) {
+      this.setState({
+        error: 'Set both A and B before starting the loop.'
+      });
+      return;
+    }
+
+    this.setState(previous => ({
+      loopEnabled: !previous.loopEnabled,
+      error: ''
+    }));
+  }
+
+  clearLoop() {
+    this.setState({
+      start: null,
+      end: null,
+      loopEnabled: false,
+      error: ''
+    });
   }
 
   render() {
-    const { songs, modalIsOpen, isEditing, editingSong } = this.state;
-    const { formTrackId, formStartPos, formEndPos, formTag } = this.state;
+    const {
+      connected,
+      trackName,
+      artist,
+      duration,
+      position,
+      playbackState,
+      start,
+      end,
+      loopEnabled,
+      error
+    } = this.state;
 
-    const songListStr = songs.map((ss, index) => {
-      const s = ss;
-      s.idx = index;
-      return (
-        <li className={styles.song} key={shortid.generate()}>
-          <div
-            onClick={this.handleClick.bind(this, s)}
-            role="button"
-            onKeyDown={() => {}}
-            tabIndex={-index - 1}
-          >
-            <div className={styles.song_title}>{s.name}</div>
-            by <b>{s.artist}</b>
-            <div className={styles.song_tag}>#{s.tag}</div>
-            <div className={styles.song_time}>
-              from {s.start}s to {s.end}s
-            </div>
-          </div>
-        </li>
-      );
-    });
+    const progress = duration
+      ? Math.min(100, (position / duration) * 100)
+      : 0;
+
     return (
-      <div className={styles.container} data-tid="container">
-        <div className={styles.logoContainer}>
-          <img className={styles.logo} src={logo} alt="logo" />
-        </div>
-        <h3>
-          {songs.length} loops in collection
-          <span
-            className={styles.mainAddButton}
-            tabIndex="0"
-            onClick={this.openModalForAdd}
-            onKeyDown={() => {}}
-            role="button"
-          >
-            +
+      <div className={styles.container}>
+        <header className={styles.header}>
+          <div className={styles.brand}>
+            <span className={styles.brandIcon}>↻</span>
+            LOOPIFY
+          </div>
+
+          <span className={connected ? styles.connected : styles.disconnected}>
+            {connected ? '● SPOTIFY CONNECTED' : '○ DISCONNECTED'}
           </span>
-        </h3>
+        </header>
 
-        <Modal
-          isOpen={modalIsOpen}
-          onRequestClose={this.closeModal}
-          style={customStyles}
-          contentLabel="Example Modal"
+        <section className={styles.track}>
+          <div className={styles.album}>♫</div>
+
+          <div className={styles.trackInfo}>
+            <div className={styles.trackName}>{trackName}</div>
+            <div className={styles.artist}>{artist || 'Open Spotify to play music'}</div>
+          </div>
+        </section>
+
+        <section className={styles.timeline}>
+          <div className={styles.timeRow}>
+            <span>{formatTime(position)}</span>
+            <span>{formatTime(duration)}</span>
+          </div>
+
+          <div className={styles.progressTrack}>
+            <div
+              className={styles.progress}
+              style={{ width: `${progress}%` }}
+            />
+
+            {start !== null && duration > 0 && (
+              <div
+                className={styles.markerA}
+                style={{ left: `${(start / duration) * 100}%` }}
+              />
+            )}
+
+            {end !== null && duration > 0 && (
+              <div
+                className={styles.markerB}
+                style={{ left: `${(end / duration) * 100}%` }}
+              />
+            )}
+          </div>
+
+          <div className={styles.playbackState}>
+            {playbackState === 'playing' ? '▶ Playing' : 'Ⅱ Paused'}
+          </div>
+        </section>
+
+        <section className={styles.selection}>
+          <div className={styles.point}>
+            <span>START POINT</span>
+            <strong>{start === null ? '--:--.-' : formatTime(start)}</strong>
+            <button onClick={this.setStart}>Set A</button>
+          </div>
+
+          <div className={styles.point}>
+            <span>END POINT</span>
+            <strong>{end === null ? '--:--.-' : formatTime(end)}</strong>
+            <button onClick={this.setEnd}>Set B</button>
+          </div>
+        </section>
+
+        <button
+          className={loopEnabled ? styles.stopButton : styles.loopButton}
+          onClick={this.toggleLoop}
         >
-          <h2 className={styles.modalTitle}>
-            {isEditing && (
-              <span>
-                Editing{' '}
-                <span className={styles.editingTitle}>
-                  {editingSong.name} - {editingSong.artist}
-                </span>
-              </span>
-            )}
-            {!isEditing && <span>New loop</span>}
-          </h2>
-          <div className={styles.input_form}>
-            <div>
-              <span className={styles.input_track_label}>
-                Spotify URI <i>e.g. spotify:track:3vn5yPCTcGpq5MVZo8hTtc</i>
-              </span>
-              <input
-                type="text"
-                name="formTrackId"
-                value={formTrackId}
-                onChange={this.handleInputChange}
-                disabled={isEditing}
-              />
-            </div>
-            <div>
-              <span className={styles.input_track_label}>
-                Start Position <i>e.g. 10</i>
-              </span>
-              <input
-                name="formStartPos"
-                type="text"
-                onChange={this.handleInputChange}
-                value={formStartPos}
-              />
-              <span className={styles.input_track_label}>
-                End Position <i>e.g. 30</i>
-              </span>
-              <input
-                name="formEndPos"
-                type="text"
-                onChange={this.handleInputChange}
-                value={formEndPos}
-              />
-            </div>
-            <div>
-              <span className={styles.input_track_label}>
-                Hashtag <i>e.g. for reminder :)</i>
-              </span>
-              <input
-                name="formTag"
-                type="text"
-                onChange={this.handleInputChange}
-                value={formTag}
-              />
-            </div>
-          </div>
-          <div className={styles.modalButtons}>
-            {isEditing && (
-              <div>
-                <span
-                  className={styles.modalButton}
-                  onClick={this.saveLoop}
-                  onKeyDown={() => {}}
-                  role="button"
-                  tabIndex="-1"
-                >
-                  Save
-                </span>
-                <span
-                  className={styles.modalButton}
-                  onClick={this.deleteLoop}
-                  onKeyDown={() => {}}
-                  role="button"
-                  tabIndex="-2"
-                >
-                  Delete
-                </span>
-              </div>
-            )}
-            {!isEditing && (
-              <div>
-                <span
-                  className={styles.modalButton}
-                  onClick={this.addLoop}
-                  onKeyDown={() => {}}
-                  role="button"
-                  tabIndex="-3"
-                >
-                  Add
-                </span>
-              </div>
-            )}
-            <span
-              className={styles.modalButton}
-              onClick={this.closeModal}
-              onKeyDown={() => {}}
-              role="button"
-              tabIndex="-4"
-            >
-              Cancel
-            </span>
-            <div className={styles.clear} />
-          </div>
-          {!isEditing && (
-            <div className={styles.modalTip}>
-              <b>Tip</b> You can always edit existing loops by Shift + Click!
-            </div>
-          )}
-        </Modal>
+          {loopEnabled ? '■ Stop looping' : '↻ Start A–B loop'}
+        </button>
 
-        <ul className={styles.songList}>{songListStr}</ul>
-        {/* <div className={styles.footer}>
-            <i className="fas fa-code"></i> by @heytitle 
-        </div> */}
+        <button className={styles.clearButton} onClick={this.clearLoop}>
+          Clear selection
+        </button>
+
+        {error && <div className={styles.error}>{error}</div>}
+
+        <footer className={styles.footer}>
+          Loopify · Spotify desktop companion
+        </footer>
       </div>
     );
   }

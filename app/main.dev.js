@@ -10,8 +10,14 @@
  *
  * @flow
  */
-import { app, BrowserWindow } from 'electron';
-import { autoUpdater } from 'electron-updater';
+import {
+  app,
+  BrowserWindow,
+  Tray,
+  Menu,
+  nativeImage
+} from 'electron';
+import path from 'path'; import { autoUpdater } from 'electron-updater';
 import log from 'electron-log';
 import MenuBuilder from './menu';
 
@@ -24,6 +30,7 @@ export default class AppUpdater {
 }
 
 let mainWindow = null;
+let tray = null;
 
 if (process.env.NODE_ENV === 'production') {
   const sourceMapSupport = require('source-map-support');
@@ -67,10 +74,72 @@ app.on('ready', async () => {
     await installExtensions();
   }
 
+  tray = new Tray(
+    nativeImage.createFromPath(
+      path.join(__dirname, 'app.icns')
+    )
+  );
+
+  tray.setToolTip('Loopify - Spotify Looper');
+
   mainWindow = new BrowserWindow({
+    width: 360,
+    height: 480,
     show: false,
-    width: 600,
-    height: 728
+    frame: false,
+    resizable: false,
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    transparent: false,
+    backgroundColor: '#121212',
+    hasShadow: true,
+    webPreferences: {
+      nodeIntegration: true
+    }
+  });
+
+  mainWindow.loadURL(`file://${__dirname}/app.html`);
+
+  const toggleWindow = () => {
+    if (mainWindow.isVisible()) {
+      mainWindow.hide();
+    } else {
+      const trayBounds = tray.getBounds();
+      const windowBounds = mainWindow.getBounds();
+
+      const x = Math.round(
+        trayBounds.x + trayBounds.width / 2 -
+        windowBounds.width / 2
+      );
+
+      const y = Math.round(
+        trayBounds.y + trayBounds.height + 5
+      );
+
+      mainWindow.setPosition(x, y);
+      mainWindow.show();
+      mainWindow.focus();
+    }
+  };
+
+  tray.on('click', toggleWindow);
+
+  tray.setContextMenu(
+    Menu.buildFromTemplate([
+      {
+        label: 'Open Loopify',
+        click: toggleWindow
+      },
+      { type: 'separator' },
+      {
+        label: 'Quit Loopify',
+        click: () => app.quit()
+      }
+    ])
+  );
+
+  mainWindow.on('blur', () => {
+    mainWindow.hide();
   });
 
   mainWindow.loadURL(`file://${__dirname}/app.html`);
