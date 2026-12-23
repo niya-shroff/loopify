@@ -3,6 +3,9 @@
 <br>
 <br>
 <strong>Loopify</strong> — A macOS menu bar companion for Spotify that lets you loop any A–B section of a track and control playback directly from the menu bar dropdown.
+<br>
+<br>
+<img src="./resources/screenshot.png" width="320px" alt="Loopify Screenshot">
 </div>
 
 ## Features
@@ -47,8 +50,9 @@ make test     # Run Jest tests
 
 ## Acknowledgement
 
+- Originally created by [Pattarawat Chormai (`heytitle/loopify`)](https://github.com/heytitle/loopify)
 - [Electron React Boilerplate team](https://github.com/electron-react-boilerplate/electron-react-boilerplate)
 
 ## License
 
-MIT © Pattarawat Chormai
+MIT © Pattarawat Chormai, updated by Niya Shroff (see [LICENSE](LICENSE))

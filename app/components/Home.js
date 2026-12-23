@@ -417,10 +417,11 @@ export default class Home extends Component {
     const progress = duration
       ? Math.min(100, (position / duration) * 100)
       : 0;
+    const remaining = Math.max(0, duration - position);
 
     return (
       <div className={styles.container}>
-        <section className={styles.track}>
+        <section className={styles.nowPlayingCard}>
           <div className={styles.album}>
             {artworkUrl ? (
               <img
@@ -433,135 +434,147 @@ export default class Home extends Component {
             )}
           </div>
 
-          <div className={styles.trackInfo}>
-            <div className={styles.trackName}>
-              {trackName || (connected ? 'Nothing playing' : 'Spotify closed')}
+          <div className={styles.rightPane}>
+            <div className={styles.trackHeader}>
+              <div className={styles.trackInfo}>
+                <div className={styles.trackName}>
+                  {trackName ||
+                    (connected ? 'Nothing playing' : 'Spotify closed')}
+                </div>
+                <div className={styles.artist}>
+                  {artist ||
+                    (connected
+                      ? 'Select a track'
+                      : 'Open Spotify to play')}
+                </div>
+              </div>
+              <span
+                className={
+                  connected ? styles.statusDotOn : styles.statusDotOff
+                }
+                title={connected ? 'Spotify connected' : 'Spotify disconnected'}
+              />
             </div>
-            <div className={styles.artist}>
-              {artist || (connected ? 'Select a track in Spotify' : 'Open Spotify to play')}
+
+            <div className={styles.transportControls}>
+              <button
+                className={
+                  shuffling ? styles.iconButtonActive : styles.iconButton
+                }
+                onClick={this.toggleShuffle}
+                title="Shuffle"
+              >
+                <i className="fas fa-random" />
+              </button>
+
+              <button
+                className={styles.iconButton}
+                onClick={this.handlePrevious}
+                title="Previous"
+              >
+                <i className="fas fa-backward" />
+              </button>
+
+              <button
+                className={styles.playPauseButton}
+                onClick={this.togglePlayPause}
+                title={playbackState === 'playing' ? 'Pause' : 'Play'}
+              >
+                <i
+                  className={
+                    playbackState === 'playing' ? 'fas fa-pause' : 'fas fa-play'
+                  }
+                />
+              </button>
+
+              <button
+                className={styles.iconButton}
+                onClick={this.handleNext}
+                title="Next"
+              >
+                <i className="fas fa-forward" />
+              </button>
+
+              <button
+                className={
+                  repeating ? styles.iconButtonActive : styles.iconButton
+                }
+                onClick={this.toggleRepeat}
+                title="Repeat"
+              >
+                <i className="fas fa-redo" />
+              </button>
+            </div>
+
+            <div className={styles.timelineBlock}>
+              <div
+                className={styles.progressTrack}
+                onClick={this.handleSeekClick}
+                role="presentation"
+              >
+                <div
+                  className={styles.progress}
+                  style={{ width: `${progress}%` }}
+                />
+
+                {start !== null && duration > 0 && (
+                  <div
+                    className={styles.markerA}
+                    style={{ left: `${(start / duration) * 100}%` }}
+                  />
+                )}
+
+                {end !== null && duration > 0 && (
+                  <div
+                    className={styles.markerB}
+                    style={{ left: `${(end / duration) * 100}%` }}
+                  />
+                )}
+              </div>
+
+              <div className={styles.timeRow}>
+                <span>{formatTime(position)}</span>
+                <span>-{formatTime(remaining)}</span>
+              </div>
             </div>
           </div>
-
-          <span
-            className={connected ? styles.statusDotOn : styles.statusDotOff}
-            title={connected ? 'Spotify connected' : 'Spotify disconnected'}
-          />
         </section>
 
-        <section className={styles.playerSection}>
-          <div className={styles.transportControls}>
-            <button
-              className={
-                shuffling ? styles.iconButtonActive : styles.iconButton
-              }
-              onClick={this.toggleShuffle}
-              title="Shuffle"
-            >
-              <i className="fas fa-random" />
-              {shuffling && <span className={styles.activeDot} />}
-            </button>
-
-            <button
-              className={styles.iconButton}
-              onClick={this.handlePrevious}
-              title="Previous"
-            >
-              <i className="fas fa-step-backward" />
-            </button>
-
-            <button
-              className={styles.playPauseCircle}
-              onClick={this.togglePlayPause}
-              title={playbackState === 'playing' ? 'Pause' : 'Play'}
-            >
-              <i
-                className={
-                  playbackState === 'playing' ? 'fas fa-pause' : 'fas fa-play'
-                }
-              />
-            </button>
-
-            <button
-              className={styles.iconButton}
-              onClick={this.handleNext}
-              title="Next"
-            >
-              <i className="fas fa-step-forward" />
-            </button>
-
-            <button
-              className={
-                repeating ? styles.iconButtonActive : styles.iconButton
-              }
-              onClick={this.toggleRepeat}
-              title="Repeat"
-            >
-              <i className="fas fa-redo" />
-              {repeating && <span className={styles.activeDot} />}
-            </button>
-          </div>
-
-          <div className={styles.timelineRow}>
-            <span className={styles.timeText}>{formatTime(position)}</span>
-
-            <div
-              className={styles.progressTrack}
-              onClick={this.handleSeekClick}
-              role="presentation"
-            >
-              <div
-                className={styles.progress}
-                style={{ width: `${progress}%` }}
-              />
-
-              {start !== null && duration > 0 && (
-                <div
-                  className={styles.markerA}
-                  style={{ left: `${(start / duration) * 100}%` }}
-                />
-              )}
-
-              {end !== null && duration > 0 && (
-                <div
-                  className={styles.markerB}
-                  style={{ left: `${(end / duration) * 100}%` }}
-                />
-              )}
-            </div>
-
-            <span className={styles.timeText}>{formatTime(duration)}</span>
-          </div>
-
-          <div className={styles.volumeRow}>
-            <i className={`fas fa-volume-up ${styles.volumeIcon}`} />
-            <input
-              type="range"
-              min="0"
-              max="100"
-              value={volume}
-              onChange={this.handleVolumeChange}
-              className={styles.volumeSlider}
-            />
-          </div>
+        <section className={styles.volumeRow}>
+          <i className={`fas fa-volume-up ${styles.volumeIcon}`} />
+          <input
+            type="range"
+            min="0"
+            max="100"
+            value={volume}
+            onChange={this.handleVolumeChange}
+            className={styles.volumeSlider}
+          />
         </section>
 
         <section className={styles.loopSection}>
           <div className={styles.selection}>
-            <div className={styles.point}>
-              <span>POINT A</span>
+            <button className={styles.pointButton} onClick={this.setStart}>
+              <span>A</span>
               <strong>
                 {start === null ? '0:00.0' : formatPreciseTime(start)}
               </strong>
-              <button onClick={this.setStart}>Set A</button>
-            </div>
+            </button>
 
-            <div className={styles.point}>
-              <span>POINT B</span>
+            <button className={styles.pointButton} onClick={this.setEnd}>
+              <span>B</span>
               <strong>
                 {end === null ? '0:00.0' : formatPreciseTime(end)}
               </strong>
-              <button onClick={this.setEnd}>Set B</button>
-            </div>
+            </button>
+
+            <button
+              className={styles.clearIconButton}
+              onClick={this.clearLoop}
+              title="Clear A-B selection"
+            >
+              <i className="fas fa-times" />
+            </button>
           </div>
 
           <button
@@ -569,10 +582,6 @@ export default class Home extends Component {
             onClick={this.toggleLoop}
           >
             {loopEnabled ? 'Stop looping' : 'Start A–B loop'}
-          </button>
-
-          <button className={styles.clearButton} onClick={this.clearLoop}>
-            Clear selection
           </button>
         </section>
 

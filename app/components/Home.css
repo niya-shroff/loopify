@@ -1,6 +1,6 @@
 .container {
   min-height: 100vh;
-  padding: 18px 20px 16px;
+  padding: 14px 16px;
   box-sizing: border-box;
   background: #000;
   color: #fff;
@@ -10,31 +10,46 @@
   justify-content: space-between;
 }
 
-.track {
+.nowPlayingCard {
   display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 16px;
+  gap: 14px;
+  align-items: stretch;
 }
 
 .album {
-  width: 52px;
-  height: 52px;
-  min-width: 52px;
-  border-radius: 4px;
-  background: #282828;
+  width: 112px;
+  height: 112px;
+  min-width: 112px;
+  border-radius: 10px;
+  background: #181818;
   display: flex;
   justify-content: center;
   align-items: center;
   color: #b3b3b3;
-  font-size: 18px;
+  font-size: 28px;
   overflow: hidden;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.7);
 }
 
 .albumImage {
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+.rightPane {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.trackHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
 }
 
 .trackInfo {
@@ -44,7 +59,7 @@
 
 .trackName {
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 700;
   color: #fff;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -52,7 +67,7 @@
 }
 
 .artist {
-  margin-top: 3px;
+  margin-top: 2px;
   font-size: 12px;
   color: #b3b3b3;
   overflow: hidden;
@@ -62,9 +77,10 @@
 
 .statusDotOn,
 .statusDotOff {
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
+  margin-top: 5px;
   flex-shrink: 0;
 }
 
@@ -76,29 +92,20 @@
   background: #535353;
 }
 
-.playerSection {
-  margin-bottom: 18px;
-}
-
 .transportControls {
   display: flex;
-  justify-content: center;
+  justify-content: space-between;
   align-items: center;
-  gap: 18px;
-  margin-bottom: 14px;
+  padding: 2px 4px;
 }
 
 .iconButton,
 .iconButtonActive {
-  position: relative;
   border: none;
   background: transparent;
-  font-size: 14px;
+  font-size: 13px;
   padding: 4px;
   cursor: pointer;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
 }
 
 .iconButton {
@@ -113,53 +120,32 @@
   color: #1ed760;
 }
 
-.activeDot {
-  position: absolute;
-  bottom: -3px;
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: #1ed760;
-}
-
-.playPauseCircle {
-  width: 34px;
-  height: 34px;
+.playPauseButton {
+  width: 30px;
+  height: 30px;
   border-radius: 50%;
   border: none;
   background: #fff;
   color: #000;
-  font-size: 13px;
+  font-size: 12px;
   display: flex;
   justify-content: center;
   align-items: center;
   cursor: pointer;
-  transition: transform 0.1s ease;
 }
 
-.playPauseCircle:hover {
+.playPauseButton:hover {
   transform: scale(1.06);
 }
 
-.timelineRow {
+.timelineBlock {
   display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.timeText {
-  color: #a7a7a7;
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-  min-width: 28px;
-}
-
-.timeText:last-child {
-  text-align: right;
+  flex-direction: column;
+  gap: 5px;
 }
 
 .progressTrack {
-  flex: 1;
+  width: 100%;
   height: 4px;
   border-radius: 4px;
   background: #4d4d4d;
@@ -169,99 +155,108 @@
 
 .progress {
   height: 100%;
-  background: #fff;
-  border-radius: 4px;
-}
-
-.progressTrack:hover .progress {
   background: #1ed760;
+  border-radius: 4px;
 }
 
 .markerA,
 .markerB {
   position: absolute;
   width: 3px;
-  height: 12px;
-  top: -4px;
-  background: #1ed760;
+  height: 10px;
+  top: -3px;
+  background: #fff;
   border-radius: 2px;
+}
+
+.timeRow {
+  display: flex;
+  justify-content: space-between;
+  color: #a7a7a7;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
 }
 
 .volumeRow {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-top: 12px;
-  padding: 0 24px;
+  margin-top: 10px;
 }
 
 .volumeIcon {
   color: #b3b3b3;
-  font-size: 12px;
+  font-size: 11px;
 }
 
 .volumeSlider {
   flex: 1;
-  height: 4px;
+  height: 3px;
   accent-color: #fff;
   cursor: pointer;
 }
 
 .loopSection {
-  border-top: 1px solid #222;
-  padding-top: 14px;
+  border-top: 1px solid #1f1f1f;
+  padding-top: 10px;
+  margin-top: 10px;
 }
 
 .selection {
   display: flex;
-  gap: 10px;
-  margin-bottom: 12px;
+  gap: 8px;
+  margin-bottom: 10px;
 }
 
-.point {
+.pointButton {
   flex: 1;
   background: #181818;
-  border-radius: 6px;
-  padding: 10px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.point span {
-  color: #a7a7a7;
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 0.8px;
-}
-
-.point strong {
-  font-size: 16px;
-  font-variant-numeric: tabular-nums;
-}
-
-.point button {
-  border: 1px solid #333;
-  background: #282828;
+  border: 1px solid #2a2a2a;
+  border-radius: 8px;
+  padding: 7px 10px;
   color: #fff;
-  border-radius: 4px;
-  padding: 6px;
-  font-size: 11px;
-  font-weight: 600;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
   cursor: pointer;
 }
 
-.point button:hover {
+.pointButton:hover {
   border-color: #1ed760;
+}
+
+.pointButton span {
+  color: #1ed760;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.pointButton strong {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.clearIconButton {
+  width: 34px;
+  background: #181818;
+  border: 1px solid #2a2a2a;
+  border-radius: 8px;
+  color: #a7a7a7;
+  cursor: pointer;
+}
+
+.clearIconButton:hover {
+  color: #fff;
+  border-color: #555;
 }
 
 .loopButton,
 .stopButton {
   width: 100%;
-  padding: 11px;
+  padding: 9px;
   border: none;
-  border-radius: 20px;
-  font-size: 13px;
+  border-radius: 18px;
+  font-size: 12px;
   font-weight: 700;
   cursor: pointer;
 }
@@ -280,23 +275,9 @@
   color: #fff;
 }
 
-.clearButton {
-  display: block;
-  margin: 8px auto 0;
-  border: none;
-  background: transparent;
-  color: #a7a7a7;
-  cursor: pointer;
-  font-size: 11px;
-}
-
-.clearButton:hover {
-  color: #fff;
-}
-
 .error {
   color: #f77;
   text-align: center;
-  font-size: 11px;
-  margin-top: 8px;
+  font-size: 10px;
+  margin-top: 6px;
 }
