@@ -90,10 +90,11 @@
 }
 
 .progressTrack {
-  height: 5px;
+  height: 6px;
   border-radius: 10px;
   background: #333;
   position: relative;
+  cursor: pointer;
 }
 
 .progress {
@@ -112,10 +113,67 @@
   border-radius: 3px;
 }
 
-.playbackState {
+.transportControls {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.transportButton {
+  border: 1px solid #333;
+  background: #202020;
+  color: #ccc;
+  border-radius: 6px;
+  padding: 6px 12px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.transportButton:hover {
+  border-color: #555;
+  color: #fff;
+}
+
+.playPauseButton {
+  border: 1px solid #1ed760;
+  background: #1ed760;
+  color: #101010;
+  border-radius: 6px;
+  padding: 6px 18px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.playPauseButton:hover {
+  opacity: 0.9;
+}
+
+.volumeRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.volumeLabel,
+.volumeValue {
   color: #888;
   font-size: 10px;
-  margin-top: 10px;
+  width: 28px;
+}
+
+.volumeValue {
+  text-align: right;
+}
+
+.volumeSlider {
+  flex: 1;
+  accent-color: #1ed760;
+  cursor: pointer;
 }
 
 .selection {

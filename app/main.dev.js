@@ -43,7 +43,7 @@ if (
   process.env.NODE_ENV === 'development' ||
   process.env.DEBUG_PROD === 'true'
 ) {
-  require('electron-debug')();
+  require('electron-debug')({ showDevTools: false });
 }
 
 const installExtensions = async () => {
@@ -69,19 +69,12 @@ app.on('window-all-closed', () => {
 });
 
 app.on('ready', async () => {
-  if (
-    process.env.NODE_ENV === 'development' ||
-    process.env.DEBUG_PROD === 'true'
-  ) {
-    await installExtensions();
-  }
+  const iconPath = path.join(__dirname, '..', 'resources', 'icon.png');
+  const trayIcon = nativeImage
+    .createFromPath(iconPath)
+    .resize({ width: 16, height: 16 });
 
-  tray = new Tray(
-    nativeImage.createFromPath(
-      path.join(__dirname, 'app.icns')
-    )
-  );
-
+  tray = new Tray(trayIcon);
   tray.setToolTip('Loopify - Spotify Looper');
 
   mainWindow = new BrowserWindow({
@@ -100,48 +93,66 @@ app.on('ready', async () => {
     }
   });
 
-  mainWindow.loadURL(`file://${__dirname}/app.html`);
+  const getWindowPosition = () => {
+    const trayBounds = tray.getBounds();
+    const windowBounds = mainWindow.getBounds();
+    const display = screen.getDisplayNearestPoint({
+      x: trayBounds.x,
+      y: trayBounds.y
+    });
+    const { workArea } = display;
+
+    let x = Math.round(
+      trayBounds.x + trayBounds.width / 2 - windowBounds.width / 2
+    );
+    const y = Math.round(trayBounds.y + trayBounds.height + 4);
+
+    if (x + windowBounds.width > workArea.x + workArea.width) {
+      x = workArea.x + workArea.width - windowBounds.width;
+    }
+    if (x < workArea.x) {
+      x = workArea.x;
+    }
+
+    return { x, y };
+  };
+
+  const showWindow = () => {
+    const { x, y } = getWindowPosition();
+    mainWindow.setPosition(x, y, false);
+    mainWindow.show();
+    mainWindow.focus();
+  };
 
   const toggleWindow = () => {
     if (mainWindow.isVisible()) {
       mainWindow.hide();
     } else {
-      const trayBounds = tray.getBounds();
-      const windowBounds = mainWindow.getBounds();
-
-      const x = Math.round(
-        trayBounds.x + trayBounds.width / 2 -
-        windowBounds.width / 2
-      );
-
-      const y = Math.round(
-        trayBounds.y + trayBounds.height + 5
-      );
-
-      mainWindow.setPosition(x, y);
-      mainWindow.show();
-      mainWindow.focus();
+      showWindow();
     }
   };
 
-  tray.on('click', toggleWindow);
+  const contextMenu = Menu.buildFromTemplate([
+    {
+      label: 'Open Loopify',
+      click: toggleWindow
+    },
+    { type: 'separator' },
+    {
+      label: 'Quit Loopify',
+      click: () => app.quit()
+    }
+  ]);
 
-  tray.setContextMenu(
-    Menu.buildFromTemplate([
-      {
-        label: 'Open Loopify',
-        click: toggleWindow
-      },
-      { type: 'separator' },
-      {
-        label: 'Quit Loopify',
-        click: () => app.quit()
-      }
-    ])
-  );
+  tray.on('click', toggleWindow);
+  tray.on('right-click', () => {
+    tray.popUpContextMenu(contextMenu);
+  });
 
   mainWindow.on('blur', () => {
-    mainWindow.hide();
+    if (!mainWindow.webContents.isDevToolsOpened()) {
+      mainWindow.hide();
+    }
   });
 
   mainWindow.loadURL(`file://${__dirname}/app.html`);
@@ -155,8 +166,7 @@ app.on('ready', async () => {
     if (process.env.START_MINIMIZED) {
       mainWindow.minimize();
     } else {
-      mainWindow.show();
-      mainWindow.focus();
+      showWindow();
     }
   });
 

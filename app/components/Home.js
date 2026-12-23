@@ -11,8 +11,9 @@ tell application "Spotify"
   set trackDuration to duration of current track
   set currentPosition to player position
   set playbackState to player state as string
+  set currentVolume to sound volume
 
-  return trackName & "|||" & artistName & "|||" & (trackDuration as string) & "|||" & (currentPosition as string) & "|||" & playbackState
+  return trackName & "|||" & artistName & "|||" & (trackDuration as string) & "|||" & (currentPosition as string) & "|||" & playbackState & "|||" & (currentVolume as string)
 end tell
 `;
 
@@ -25,7 +26,7 @@ const readSpotify = callback => {
 
     const parts = stdout.trim().split('|||');
 
-    if (parts.length !== 5) {
+    if (parts.length !== 6) {
       callback(new Error('Could not read Spotify playback information'));
       return;
     }
@@ -35,7 +36,8 @@ const readSpotify = callback => {
       artist: parts[1],
       duration: Number(parts[2]) / 1000,
       position: Number(parts[3]),
-      playbackState: parts[4]
+      playbackState: parts[4],
+      volume: Number(parts[5])
     });
   });
 };
@@ -48,6 +50,27 @@ const seekSpotify = (position, callback) => {
   `;
 
   execFile('osascript', ['-e', script], callback);
+};
+
+const toggleSpotifyPlayback = callback => {
+  execFile('osascript', ['-e', 'tell application "Spotify" to playpause'], callback);
+};
+
+const previousTrackSpotify = callback => {
+  execFile('osascript', ['-e', 'tell application "Spotify" to previous track'], callback);
+};
+
+const nextTrackSpotify = callback => {
+  execFile('osascript', ['-e', 'tell application "Spotify" to next track'], callback);
+};
+
+const setSpotifyVolume = (volume, callback) => {
+  const clamped = Math.max(0, Math.min(100, Math.round(Number(volume))));
+  execFile(
+    'osascript',
+    ['-e', `tell application "Spotify" to set sound volume to ${clamped}`],
+    callback
+  );
 };
 
 const formatTime = seconds => {
@@ -72,6 +95,7 @@ export default class Home extends Component {
       duration: 0,
       position: 0,
       playbackState: 'stopped',
+      volume: 50,
       start: null,
       end: null,
       loopEnabled: false,
@@ -85,6 +109,11 @@ export default class Home extends Component {
     this.pollSpotify = this.pollSpotify.bind(this);
     this.setStart = this.setStart.bind(this);
     this.setEnd = this.setEnd.bind(this);
+    this.togglePlayPause = this.togglePlayPause.bind(this);
+    this.handlePrevious = this.handlePrevious.bind(this);
+    this.handleNext = this.handleNext.bind(this);
+    this.handleVolumeChange = this.handleVolumeChange.bind(this);
+    this.handleSeekClick = this.handleSeekClick.bind(this);
     this.toggleLoop = this.toggleLoop.bind(this);
     this.clearLoop = this.clearLoop.bind(this);
   }
@@ -204,6 +233,74 @@ export default class Home extends Component {
     });
   }
 
+  togglePlayPause() {
+    toggleSpotifyPlayback(error => {
+      if (error) {
+        this.setState({
+          error: 'Could not toggle Spotify playback.'
+        });
+        return;
+      }
+
+      this.setState(previous => ({
+        playbackState:
+          previous.playbackState === 'playing' ? 'paused' : 'playing',
+        error: ''
+      }));
+    });
+  }
+
+  handlePrevious() {
+    previousTrackSpotify(error => {
+      if (error) {
+        this.setState({ error: 'Could not skip to previous track.' });
+        return;
+      }
+      this.setState({ error: '' });
+      setTimeout(this.pollSpotify, 150);
+    });
+  }
+
+  handleNext() {
+    nextTrackSpotify(error => {
+      if (error) {
+        this.setState({ error: 'Could not skip to next track.' });
+        return;
+      }
+      this.setState({ error: '' });
+      setTimeout(this.pollSpotify, 150);
+    });
+  }
+
+  handleVolumeChange(event) {
+    const volume = Number(event.target.value);
+    this.setState({ volume });
+    setSpotifyVolume(volume, error => {
+      if (error) {
+        this.setState({ error: 'Could not change Spotify volume.' });
+      }
+    });
+  }
+
+  handleSeekClick(event) {
+    const { duration } = this.state;
+    if (!duration) return;
+
+    const rect = event.currentTarget.getBoundingClientRect();
+    const ratio = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
+    const targetPosition = ratio * duration;
+
+    this.seeking = true;
+    this.setState({ position: targetPosition });
+
+    seekSpotify(targetPosition, error => {
+      this.seeking = false;
+      if (error) {
+        this.setState({ error: 'Could not seek Spotify playback.' });
+      }
+    });
+  }
+
   toggleLoop() {
     const { start, end } = this.state;
 
@@ -237,6 +334,7 @@ export default class Home extends Component {
       duration,
       position,
       playbackState,
+      volume,
       start,
       end,
       loopEnabled,
@@ -275,7 +373,11 @@ export default class Home extends Component {
             <span>{formatTime(duration)}</span>
           </div>
 
-          <div className={styles.progressTrack}>
+          <div
+            className={styles.progressTrack}
+            onClick={this.handleSeekClick}
+            role="presentation"
+          >
             <div
               className={styles.progress}
               style={{ width: `${progress}%` }}
@@ -296,8 +398,41 @@ export default class Home extends Component {
             )}
           </div>
 
-          <div className={styles.playbackState}>
-            {playbackState === 'playing' ? '▶ Playing' : 'Ⅱ Paused'}
+          <div className={styles.transportControls}>
+            <button
+              className={styles.transportButton}
+              onClick={this.handlePrevious}
+              title="Previous track"
+            >
+              Prev
+            </button>
+            <button
+              className={styles.playPauseButton}
+              onClick={this.togglePlayPause}
+              title={playbackState === 'playing' ? 'Pause' : 'Play'}
+            >
+              {playbackState === 'playing' ? 'Pause' : 'Play'}
+            </button>
+            <button
+              className={styles.transportButton}
+              onClick={this.handleNext}
+              title="Next track"
+            >
+              Next
+            </button>
+          </div>
+
+          <div className={styles.volumeRow}>
+            <span className={styles.volumeLabel}>VOL</span>
+            <input
+              type="range"
+              min="0"
+              max="100"
+              value={volume}
+              onChange={this.handleVolumeChange}
+              className={styles.volumeSlider}
+            />
+            <span className={styles.volumeValue}>{volume}%</span>
           </div>
         </section>
 
