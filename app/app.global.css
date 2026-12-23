@@ -6,17 +6,11 @@
 
 body {
   position: relative;
-  color: white;
+  margin: 0;
+  color: #fff;
   height: 100vh;
-
-  /* background-color: #232c39; */
-  background-color: #1c1c1c;
-  background-image: linear-gradient(
-    45deg,
-    rgba(0, 98, 98, 0.6) 10%,
-    rgba(0, 34, 34, 0.7)
-  );
-  font-family: Arial, Helvetica, Helvetica Neue, serif;
+  background-color: #000;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   overflow-y: hidden;
 }
 
