@@ -1,22 +1,22 @@
 NODE_BIN := $(HOME)/.nvm/versions/node/v14.21.3/bin
-export PATH := $(NODE_BIN):$(PATH)
+YARN := PATH="$(NODE_BIN):$$PATH" $(NODE_BIN)/yarn
 
 .PHONY: dev build start package lint test
 
 dev:
-	yarn dev
+	$(YARN) dev
 
 build:
-	yarn build
+	$(YARN) build
 
 start:
-	yarn start
+	$(YARN) start
 
 package:
-	yarn package
+	$(YARN) package
 
 lint:
-	yarn lint
+	$(YARN) lint
 
 test:
-	yarn test
+	$(YARN) test

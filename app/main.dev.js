@@ -34,6 +34,19 @@ export default class AppUpdater {
 let mainWindow = null;
 let tray = null;
 
+const gotTheLock = app.requestSingleInstanceLock();
+
+if (!gotTheLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (mainWindow) {
+      mainWindow.show();
+      mainWindow.focus();
+    }
+  });
+}
+
 if (process.env.NODE_ENV === 'production') {
   const sourceMapSupport = require('source-map-support');
   sourceMapSupport.install();
@@ -86,7 +99,7 @@ app.on('ready', async () => {
     alwaysOnTop: true,
     skipTaskbar: true,
     transparent: false,
-    backgroundColor: '#121212',
+    backgroundColor: '#000000',
     hasShadow: true,
     webPreferences: {
       nodeIntegration: true

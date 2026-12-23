@@ -1,4 +1,3 @@
-
 import React, { Component } from 'react';
 import { execFile } from 'child_process';
 
@@ -6,14 +5,23 @@ import styles from './Home.css';
 
 const READ_SPOTIFY = `
 tell application "Spotify"
+  if it is not running then
+    return "NOT_RUNNING"
+  end if
+  set playbackState to player state as string
+  if playbackState is "stopped" then
+    return "STOPPED"
+  end if
   set trackName to name of current track
   set artistName to artist of current track
+  set artworkUrl to artwork url of current track
   set trackDuration to duration of current track
   set currentPosition to player position
-  set playbackState to player state as string
   set currentVolume to sound volume
+  set isShuffling to shuffling
+  set isRepeating to repeating
 
-  return trackName & "|||" & artistName & "|||" & (trackDuration as string) & "|||" & (currentPosition as string) & "|||" & playbackState & "|||" & (currentVolume as string)
+  return trackName & "|||" & artistName & "|||" & artworkUrl & "|||" & (trackDuration as string) & "|||" & (currentPosition as string) & "|||" & playbackState & "|||" & (currentVolume as string) & "|||" & (isShuffling as string) & "|||" & (isRepeating as string)
 end tell
 `;
 
@@ -24,64 +32,67 @@ const readSpotify = callback => {
       return;
     }
 
-    const parts = stdout.trim().split('|||');
+    const raw = stdout.trim();
+    if (raw === 'NOT_RUNNING') {
+      callback(null, { status: 'not_running' });
+      return;
+    }
+    if (raw === 'STOPPED') {
+      callback(null, { status: 'stopped' });
+      return;
+    }
 
-    if (parts.length !== 6) {
+    const parts = raw.split('|||');
+
+    if (parts.length !== 9) {
       callback(new Error('Could not read Spotify playback information'));
       return;
     }
 
     callback(null, {
+      status: 'ok',
       name: parts[0],
       artist: parts[1],
-      duration: Number(parts[2]) / 1000,
-      position: Number(parts[3]),
-      playbackState: parts[4],
-      volume: Number(parts[5])
+      artworkUrl: parts[2],
+      duration: Number(parts[3]) / 1000,
+      position: Number(parts[4]),
+      playbackState: parts[5],
+      volume: Number(parts[6]),
+      shuffling: parts[7] === 'true',
+      repeating: parts[8] === 'true'
     });
   });
 };
 
-const seekSpotify = (position, callback) => {
-  const script = `
-    tell application "Spotify"
-      set player position to ${Number(position)}
-    end tell
-  `;
-
-  execFile('osascript', ['-e', script], callback);
-};
-
-const toggleSpotifyPlayback = callback => {
-  execFile('osascript', ['-e', 'tell application "Spotify" to playpause'], callback);
-};
-
-const previousTrackSpotify = callback => {
-  execFile('osascript', ['-e', 'tell application "Spotify" to previous track'], callback);
-};
-
-const nextTrackSpotify = callback => {
-  execFile('osascript', ['-e', 'tell application "Spotify" to next track'], callback);
-};
-
-const setSpotifyVolume = (volume, callback) => {
-  const clamped = Math.max(0, Math.min(100, Math.round(Number(volume))));
+const runSpotifyCommand = (command, callback) => {
   execFile(
     'osascript',
-    ['-e', `tell application "Spotify" to set sound volume to ${clamped}`],
+    ['-e', `tell application "Spotify" to ${command}`],
     callback
   );
 };
 
+const seekSpotify = (position, callback) => {
+  runSpotifyCommand(`set player position to ${Number(position)}`, callback);
+};
+
 const formatTime = seconds => {
-  if (!Number.isFinite(seconds)) return '00:00.0';
+  if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
+
+  const totalSeconds = Math.floor(seconds);
+  const minutes = Math.floor(totalSeconds / 60);
+  const remaining = totalSeconds % 60;
+
+  return `${minutes}:${String(remaining).padStart(2, '0')}`;
+};
+
+const formatPreciseTime = seconds => {
+  if (!Number.isFinite(seconds)) return '0:00.0';
 
   const minutes = Math.floor(seconds / 60);
   const remaining = seconds % 60;
 
-  return `${String(minutes).padStart(2, '0')}:${remaining
-    .toFixed(1)
-    .padStart(4, '0')}`;
+  return `${minutes}:${remaining.toFixed(1).padStart(4, '0')}`;
 };
 
 export default class Home extends Component {
@@ -90,12 +101,15 @@ export default class Home extends Component {
 
     this.state = {
       connected: false,
-      trackName: 'Waiting for Spotify...',
+      trackName: '',
       artist: '',
+      artworkUrl: '',
       duration: 0,
       position: 0,
       playbackState: 'stopped',
       volume: 50,
+      shuffling: false,
+      repeating: false,
       start: null,
       end: null,
       loopEnabled: false,
@@ -112,6 +126,8 @@ export default class Home extends Component {
     this.togglePlayPause = this.togglePlayPause.bind(this);
     this.handlePrevious = this.handlePrevious.bind(this);
     this.handleNext = this.handleNext.bind(this);
+    this.toggleShuffle = this.toggleShuffle.bind(this);
+    this.toggleRepeat = this.toggleRepeat.bind(this);
     this.handleVolumeChange = this.handleVolumeChange.bind(this);
     this.handleSeekClick = this.handleSeekClick.bind(this);
     this.toggleLoop = this.toggleLoop.bind(this);
@@ -120,7 +136,6 @@ export default class Home extends Component {
 
   componentDidMount() {
     this.pollSpotify();
-
     this.loopTimer = setInterval(this.pollSpotify, 400);
   }
 
@@ -135,25 +150,47 @@ export default class Home extends Component {
 
     this.polling = true;
 
-    readSpotify((error, track) => {
+    readSpotify((error, data) => {
       this.polling = false;
 
       if (error) {
         this.setState({
           connected: false,
-          error: 'Cannot communicate with Spotify. Check macOS Automation permissions.'
+          error: 'Grant macOS Automation permission for Spotify in System Settings.'
         });
         return;
       }
 
-      const trackKey = `${track.name}|||${track.artist}`;
+      if (data.status === 'not_running' || data.status === 'stopped') {
+        this.setState({
+          connected: data.status === 'stopped',
+          trackName: '',
+          artist: '',
+          artworkUrl: '',
+          duration: 0,
+          position: 0,
+          playbackState: 'stopped',
+          error: ''
+        });
+        return;
+      }
+
+      const trackKey = `${data.name}|||${data.artist}`;
       const previousKey = this.trackKey;
 
       if (previousKey && previousKey !== trackKey) {
         this.trackKey = trackKey;
 
         this.setState({
-          ...track,
+          trackName: data.name,
+          artist: data.artist,
+          artworkUrl: data.artworkUrl,
+          duration: data.duration,
+          position: data.position,
+          playbackState: data.playbackState,
+          volume: data.volume,
+          shuffling: data.shuffling,
+          repeating: data.repeating,
           connected: true,
           start: null,
           end: null,
@@ -166,13 +203,24 @@ export default class Home extends Component {
 
       this.trackKey = trackKey;
 
-      this.setState({
-        ...track,
-        connected: true,
-        error: ''
-      }, () => {
-        this.checkLoop();
-      });
+      this.setState(
+        {
+          trackName: data.name,
+          artist: data.artist,
+          artworkUrl: data.artworkUrl,
+          duration: data.duration,
+          position: data.position,
+          playbackState: data.playbackState,
+          volume: data.volume,
+          shuffling: data.shuffling,
+          repeating: data.repeating,
+          connected: true,
+          error: ''
+        },
+        () => {
+          this.checkLoop();
+        }
+      );
     });
   }
 
@@ -234,11 +282,9 @@ export default class Home extends Component {
   }
 
   togglePlayPause() {
-    toggleSpotifyPlayback(error => {
+    runSpotifyCommand('playpause', error => {
       if (error) {
-        this.setState({
-          error: 'Could not toggle Spotify playback.'
-        });
+        this.setState({ error: 'Could not toggle Spotify playback.' });
         return;
       }
 
@@ -251,7 +297,7 @@ export default class Home extends Component {
   }
 
   handlePrevious() {
-    previousTrackSpotify(error => {
+    runSpotifyCommand('previous track', error => {
       if (error) {
         this.setState({ error: 'Could not skip to previous track.' });
         return;
@@ -262,7 +308,7 @@ export default class Home extends Component {
   }
 
   handleNext() {
-    nextTrackSpotify(error => {
+    runSpotifyCommand('next track', error => {
       if (error) {
         this.setState({ error: 'Could not skip to next track.' });
         return;
@@ -272,10 +318,31 @@ export default class Home extends Component {
     });
   }
 
+  toggleShuffle() {
+    const next = !this.state.shuffling;
+    this.setState({ shuffling: next });
+    runSpotifyCommand(`set shuffling to ${next}`, error => {
+      if (error) {
+        this.setState({ error: 'Could not toggle shuffle.' });
+      }
+    });
+  }
+
+  toggleRepeat() {
+    const next = !this.state.repeating;
+    this.setState({ repeating: next });
+    runSpotifyCommand(`set repeating to ${next}`, error => {
+      if (error) {
+        this.setState({ error: 'Could not toggle repeat.' });
+      }
+    });
+  }
+
   handleVolumeChange(event) {
     const volume = Number(event.target.value);
-    this.setState({ volume });
-    setSpotifyVolume(volume, error => {
+    const clamped = Math.max(0, Math.min(100, Math.round(volume)));
+    this.setState({ volume: clamped });
+    runSpotifyCommand(`set sound volume to ${clamped}`, error => {
       if (error) {
         this.setState({ error: 'Could not change Spotify volume.' });
       }
@@ -287,7 +354,10 @@ export default class Home extends Component {
     if (!duration) return;
 
     const rect = event.currentTarget.getBoundingClientRect();
-    const ratio = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
+    const ratio = Math.max(
+      0,
+      Math.min(1, (event.clientX - rect.left) / rect.width)
+    );
     const targetPosition = ratio * duration;
 
     this.seeking = true;
@@ -331,10 +401,13 @@ export default class Home extends Component {
       connected,
       trackName,
       artist,
+      artworkUrl,
       duration,
       position,
       playbackState,
       volume,
+      shuffling,
+      repeating,
       start,
       end,
       loopEnabled,
@@ -347,83 +420,120 @@ export default class Home extends Component {
 
     return (
       <div className={styles.container}>
-        <header className={styles.header}>
-          <div className={styles.brand}>
-            <span className={styles.brandIcon}>↻</span>
-            LOOPIFY
-          </div>
-
-          <span className={connected ? styles.connected : styles.disconnected}>
-            {connected ? '● SPOTIFY CONNECTED' : '○ DISCONNECTED'}
-          </span>
-        </header>
-
         <section className={styles.track}>
-          <div className={styles.album}>♫</div>
+          <div className={styles.album}>
+            {artworkUrl ? (
+              <img
+                src={artworkUrl}
+                alt={trackName || 'Album art'}
+                className={styles.albumImage}
+              />
+            ) : (
+              <i className="fas fa-music" />
+            )}
+          </div>
 
           <div className={styles.trackInfo}>
-            <div className={styles.trackName}>{trackName}</div>
-            <div className={styles.artist}>{artist || 'Open Spotify to play music'}</div>
+            <div className={styles.trackName}>
+              {trackName || (connected ? 'Nothing playing' : 'Spotify closed')}
+            </div>
+            <div className={styles.artist}>
+              {artist || (connected ? 'Select a track in Spotify' : 'Open Spotify to play')}
+            </div>
           </div>
+
+          <span
+            className={connected ? styles.statusDotOn : styles.statusDotOff}
+            title={connected ? 'Spotify connected' : 'Spotify disconnected'}
+          />
         </section>
 
-        <section className={styles.timeline}>
-          <div className={styles.timeRow}>
-            <span>{formatTime(position)}</span>
-            <span>{formatTime(duration)}</span>
-          </div>
-
-          <div
-            className={styles.progressTrack}
-            onClick={this.handleSeekClick}
-            role="presentation"
-          >
-            <div
-              className={styles.progress}
-              style={{ width: `${progress}%` }}
-            />
-
-            {start !== null && duration > 0 && (
-              <div
-                className={styles.markerA}
-                style={{ left: `${(start / duration) * 100}%` }}
-              />
-            )}
-
-            {end !== null && duration > 0 && (
-              <div
-                className={styles.markerB}
-                style={{ left: `${(end / duration) * 100}%` }}
-              />
-            )}
-          </div>
-
+        <section className={styles.playerSection}>
           <div className={styles.transportControls}>
             <button
-              className={styles.transportButton}
-              onClick={this.handlePrevious}
-              title="Previous track"
+              className={
+                shuffling ? styles.iconButtonActive : styles.iconButton
+              }
+              onClick={this.toggleShuffle}
+              title="Shuffle"
             >
-              Prev
+              <i className="fas fa-random" />
+              {shuffling && <span className={styles.activeDot} />}
             </button>
+
             <button
-              className={styles.playPauseButton}
+              className={styles.iconButton}
+              onClick={this.handlePrevious}
+              title="Previous"
+            >
+              <i className="fas fa-step-backward" />
+            </button>
+
+            <button
+              className={styles.playPauseCircle}
               onClick={this.togglePlayPause}
               title={playbackState === 'playing' ? 'Pause' : 'Play'}
             >
-              {playbackState === 'playing' ? 'Pause' : 'Play'}
+              <i
+                className={
+                  playbackState === 'playing' ? 'fas fa-pause' : 'fas fa-play'
+                }
+              />
             </button>
+
             <button
-              className={styles.transportButton}
+              className={styles.iconButton}
               onClick={this.handleNext}
-              title="Next track"
+              title="Next"
             >
-              Next
+              <i className="fas fa-step-forward" />
+            </button>
+
+            <button
+              className={
+                repeating ? styles.iconButtonActive : styles.iconButton
+              }
+              onClick={this.toggleRepeat}
+              title="Repeat"
+            >
+              <i className="fas fa-redo" />
+              {repeating && <span className={styles.activeDot} />}
             </button>
           </div>
 
+          <div className={styles.timelineRow}>
+            <span className={styles.timeText}>{formatTime(position)}</span>
+
+            <div
+              className={styles.progressTrack}
+              onClick={this.handleSeekClick}
+              role="presentation"
+            >
+              <div
+                className={styles.progress}
+                style={{ width: `${progress}%` }}
+              />
+
+              {start !== null && duration > 0 && (
+                <div
+                  className={styles.markerA}
+                  style={{ left: `${(start / duration) * 100}%` }}
+                />
+              )}
+
+              {end !== null && duration > 0 && (
+                <div
+                  className={styles.markerB}
+                  style={{ left: `${(end / duration) * 100}%` }}
+                />
+              )}
+            </div>
+
+            <span className={styles.timeText}>{formatTime(duration)}</span>
+          </div>
+
           <div className={styles.volumeRow}>
-            <span className={styles.volumeLabel}>VOL</span>
+            <i className={`fas fa-volume-up ${styles.volumeIcon}`} />
             <input
               type="range"
               min="0"
@@ -432,40 +542,41 @@ export default class Home extends Component {
               onChange={this.handleVolumeChange}
               className={styles.volumeSlider}
             />
-            <span className={styles.volumeValue}>{volume}%</span>
           </div>
         </section>
 
-        <section className={styles.selection}>
-          <div className={styles.point}>
-            <span>START POINT</span>
-            <strong>{start === null ? '--:--.-' : formatTime(start)}</strong>
-            <button onClick={this.setStart}>Set A</button>
+        <section className={styles.loopSection}>
+          <div className={styles.selection}>
+            <div className={styles.point}>
+              <span>POINT A</span>
+              <strong>
+                {start === null ? '0:00.0' : formatPreciseTime(start)}
+              </strong>
+              <button onClick={this.setStart}>Set A</button>
+            </div>
+
+            <div className={styles.point}>
+              <span>POINT B</span>
+              <strong>
+                {end === null ? '0:00.0' : formatPreciseTime(end)}
+              </strong>
+              <button onClick={this.setEnd}>Set B</button>
+            </div>
           </div>
 
-          <div className={styles.point}>
-            <span>END POINT</span>
-            <strong>{end === null ? '--:--.-' : formatTime(end)}</strong>
-            <button onClick={this.setEnd}>Set B</button>
-          </div>
+          <button
+            className={loopEnabled ? styles.stopButton : styles.loopButton}
+            onClick={this.toggleLoop}
+          >
+            {loopEnabled ? 'Stop looping' : 'Start A–B loop'}
+          </button>
+
+          <button className={styles.clearButton} onClick={this.clearLoop}>
+            Clear selection
+          </button>
         </section>
-
-        <button
-          className={loopEnabled ? styles.stopButton : styles.loopButton}
-          onClick={this.toggleLoop}
-        >
-          {loopEnabled ? '■ Stop looping' : '↻ Start A–B loop'}
-        </button>
-
-        <button className={styles.clearButton} onClick={this.clearLoop}>
-          Clear selection
-        </button>
 
         {error && <div className={styles.error}>{error}</div>}
-
-        <footer className={styles.footer}>
-          Loopify · Spotify desktop companion
-        </footer>
       </div>
     );
   }
