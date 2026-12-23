@@ -92,7 +92,7 @@ app.on('ready', async () => {
 
   mainWindow = new BrowserWindow({
     width: 360,
-    height: 310,
+    height: 296,
     show: false,
     frame: false,
     resizable: false,
